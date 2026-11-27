@@ -23,7 +23,7 @@ inputs:
     default: ${{ github.token }}
   niks3-bin:
     description: >-
-      Path to a niks3 binary. Defaults to downloading the pinned niks3 release.
+      Path to a niks3 binary, with niks3-hook beside it. By default the pinned release is downloaded and installed in the Nix store.
     required: false
   cache-config-timeout:
     description: >-

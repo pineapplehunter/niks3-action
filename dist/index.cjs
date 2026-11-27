@@ -21747,15 +21747,6 @@ var __awaiter3 = function(thisArg, _arguments, P, generator) {
 };
 var { chmod, copyFile, lstat, mkdir, open, readdir, rename, rm, rmdir, stat, symlink, unlink } = fs2.promises;
 var IS_WINDOWS = process.platform === "win32";
-function readlink(fsPath) {
-  return __awaiter3(this, void 0, void 0, function* () {
-    const result = yield fs2.promises.readlink(fsPath);
-    if (IS_WINDOWS && !result.endsWith("\\")) {
-      return `${result}\\`;
-    }
-    return result;
-  });
-}
 var READONLY = fs2.constants.O_RDONLY;
 function exists(fsPath) {
   return __awaiter3(this, void 0, void 0, function* () {
@@ -21878,32 +21869,6 @@ var __awaiter4 = function(thisArg, _arguments, P, generator) {
     step((generator = generator.apply(thisArg, _arguments || [])).next());
   });
 };
-function cp(source_1, dest_1) {
-  return __awaiter4(this, arguments, void 0, function* (source, dest, options = {}) {
-    const { force, recursive, copySourceDirectory } = readCopyOptions(options);
-    const destStat = (yield exists(dest)) ? yield stat(dest) : null;
-    if (destStat && destStat.isFile() && !force) {
-      return;
-    }
-    const newDest = destStat && destStat.isDirectory() && copySourceDirectory ? path2.join(dest, path2.basename(source)) : dest;
-    if (!(yield exists(source))) {
-      throw new Error(`no such file or directory: ${source}`);
-    }
-    const sourceStat = yield stat(source);
-    if (sourceStat.isDirectory()) {
-      if (!recursive) {
-        throw new Error(`Failed to copy. ${source} is a directory, but tried to copy without recursive flag.`);
-      } else {
-        yield cpDirRecursive(source, newDest, 0, force);
-      }
-    } else {
-      if (path2.relative(source, newDest) === "") {
-        throw new Error(`'${newDest}' and '${source}' are the same file`);
-      }
-      yield copyFile2(source, newDest, force);
-    }
-  });
-}
 function rmRF(inputPath) {
   return __awaiter4(this, void 0, void 0, function* () {
     if (IS_WINDOWS) {
@@ -21991,51 +21956,6 @@ function findInPath(tool) {
       }
     }
     return matches;
-  });
-}
-function readCopyOptions(options) {
-  const force = options.force == null ? true : options.force;
-  const recursive = Boolean(options.recursive);
-  const copySourceDirectory = options.copySourceDirectory == null ? true : Boolean(options.copySourceDirectory);
-  return { force, recursive, copySourceDirectory };
-}
-function cpDirRecursive(sourceDir, destDir, currentDepth, force) {
-  return __awaiter4(this, void 0, void 0, function* () {
-    if (currentDepth >= 255)
-      return;
-    currentDepth++;
-    yield mkdirP(destDir);
-    const files = yield readdir(sourceDir);
-    for (const fileName of files) {
-      const srcFile = `${sourceDir}/${fileName}`;
-      const destFile = `${destDir}/${fileName}`;
-      const srcFileStat = yield lstat(srcFile);
-      if (srcFileStat.isDirectory()) {
-        yield cpDirRecursive(srcFile, destFile, currentDepth, force);
-      } else {
-        yield copyFile2(srcFile, destFile, force);
-      }
-    }
-    yield chmod(destDir, (yield stat(sourceDir)).mode);
-  });
-}
-function copyFile2(srcFile, destFile, force) {
-  return __awaiter4(this, void 0, void 0, function* () {
-    if ((yield lstat(srcFile)).isSymbolicLink()) {
-      try {
-        yield lstat(destFile);
-        yield unlink(destFile);
-      } catch (e) {
-        if (e.code === "EPERM") {
-          yield chmod(destFile, "0666");
-          yield unlink(destFile);
-        }
-      }
-      const symlinkFull = yield readlink(srcFile);
-      yield symlink(symlinkFull, destFile, IS_WINDOWS ? "junction" : null);
-    } else if (!(yield exists(destFile)) || force) {
-      yield copyFile(srcFile, destFile);
-    }
   });
 }
 
@@ -22621,7 +22541,6 @@ var fs3 = __toESM(require("fs"), 1);
 var semver = __toESM(require_semver2(), 1);
 
 // node_modules/@actions/tool-cache/lib/tool-cache.js
-var os6 = __toESM(require("os"), 1);
 var path4 = __toESM(require("path"), 1);
 var semver2 = __toESM(require_semver2(), 1);
 var stream = __toESM(require("stream"), 1);
@@ -22843,68 +22762,6 @@ function extractTar(file_1, dest_1) {
     return dest;
   });
 }
-function cacheDir(sourceDir, tool, version, arch4) {
-  return __awaiter8(this, void 0, void 0, function* () {
-    version = semver2.clean(version) || version;
-    arch4 = arch4 || os6.arch();
-    debug(`Caching tool ${tool} ${version} ${arch4}`);
-    debug(`source dir: ${sourceDir}`);
-    if (!fs3.statSync(sourceDir).isDirectory()) {
-      throw new Error("sourceDir is not a directory");
-    }
-    const destPath = yield _createToolPath(tool, version, arch4);
-    for (const itemName of fs3.readdirSync(sourceDir)) {
-      const s = path4.join(sourceDir, itemName);
-      yield cp(s, destPath, { recursive: true });
-    }
-    _completeToolPath(tool, version, arch4);
-    return destPath;
-  });
-}
-function find(toolName, versionSpec, arch4) {
-  if (!toolName) {
-    throw new Error("toolName parameter is required");
-  }
-  if (!versionSpec) {
-    throw new Error("versionSpec parameter is required");
-  }
-  arch4 = arch4 || os6.arch();
-  if (!isExplicitVersion(versionSpec)) {
-    const localVersions = findAllVersions(toolName, arch4);
-    const match = evaluateVersions(localVersions, versionSpec);
-    versionSpec = match;
-  }
-  let toolPath = "";
-  if (versionSpec) {
-    versionSpec = semver2.clean(versionSpec) || "";
-    const cachePath = path4.join(_getCacheDirectory(), toolName, versionSpec, arch4);
-    debug(`checking cache: ${cachePath}`);
-    if (fs3.existsSync(cachePath) && fs3.existsSync(`${cachePath}.complete`)) {
-      debug(`Found tool in cache ${toolName} ${versionSpec} ${arch4}`);
-      toolPath = cachePath;
-    } else {
-      debug("not found");
-    }
-  }
-  return toolPath;
-}
-function findAllVersions(toolName, arch4) {
-  const versions = [];
-  arch4 = arch4 || os6.arch();
-  const toolPath = path4.join(_getCacheDirectory(), toolName);
-  if (fs3.existsSync(toolPath)) {
-    const children = fs3.readdirSync(toolPath);
-    for (const child2 of children) {
-      if (isExplicitVersion(child2)) {
-        const fullPath = path4.join(toolPath, child2, arch4 || "");
-        if (fs3.existsSync(fullPath) && fs3.existsSync(`${fullPath}.complete`)) {
-          versions.push(child2);
-        }
-      }
-    }
-  }
-  return versions;
-}
 function _createExtractFolder(dest) {
   return __awaiter8(this, void 0, void 0, function* () {
     if (!dest) {
@@ -22913,59 +22770,6 @@ function _createExtractFolder(dest) {
     yield mkdirP(dest);
     return dest;
   });
-}
-function _createToolPath(tool, version, arch4) {
-  return __awaiter8(this, void 0, void 0, function* () {
-    const folderPath = path4.join(_getCacheDirectory(), tool, semver2.clean(version) || version, arch4 || "");
-    debug(`destination ${folderPath}`);
-    const markerPath = `${folderPath}.complete`;
-    yield rmRF(folderPath);
-    yield rmRF(markerPath);
-    yield mkdirP(folderPath);
-    return folderPath;
-  });
-}
-function _completeToolPath(tool, version, arch4) {
-  const folderPath = path4.join(_getCacheDirectory(), tool, semver2.clean(version) || version, arch4 || "");
-  const markerPath = `${folderPath}.complete`;
-  fs3.writeFileSync(markerPath, "");
-  debug("finished caching tool");
-}
-function isExplicitVersion(versionSpec) {
-  const c = semver2.clean(versionSpec) || "";
-  debug(`isExplicit: ${c}`);
-  const valid2 = semver2.valid(c) != null;
-  debug(`explicit? ${valid2}`);
-  return valid2;
-}
-function evaluateVersions(versions, versionSpec) {
-  let version = "";
-  debug(`evaluating ${versions.length} versions`);
-  versions = versions.sort((a, b) => {
-    if (semver2.gt(a, b)) {
-      return 1;
-    }
-    return -1;
-  });
-  for (let i = versions.length - 1; i >= 0; i--) {
-    const potential = versions[i];
-    const satisfied = semver2.satisfies(potential, versionSpec);
-    if (satisfied) {
-      version = potential;
-      break;
-    }
-  }
-  if (version) {
-    debug(`matched: ${version}`);
-  } else {
-    debug("match not found");
-  }
-  return version;
-}
-function _getCacheDirectory() {
-  const cacheDirectory = process.env["RUNNER_TOOL_CACHE"] || "";
-  (0, import_assert2.ok)(cacheDirectory, "Expected RUNNER_TOOL_CACHE to be defined");
-  return cacheDirectory;
 }
 function _getTempDirectory() {
   const tempDirectory = process.env["RUNNER_TEMP"] || "";
@@ -22980,7 +22784,7 @@ function _getGlobal(key, defaultValue) {
 // src/index.ts
 var import_node_child_process = require("node:child_process");
 var fs4 = __toESM(require("node:fs"), 1);
-var os7 = __toESM(require("node:os"), 1);
+var os6 = __toESM(require("node:os"), 1);
 var path5 = __toESM(require("node:path"), 1);
 var GITHUB_ISSUER = "https://token.actions.githubusercontent.com";
 var isPost = !!getState("isPost");
@@ -22994,7 +22798,7 @@ async function main() {
 }
 async function setup() {
   const binDir = await resolveBinDir();
-  const workDir = path5.join(process.env.RUNNER_TEMP ?? os7.tmpdir(), "niks3");
+  const workDir = path5.join(process.env.RUNNER_TEMP ?? os6.tmpdir(), "niks3");
   fs4.mkdirSync(workDir, { recursive: true });
   const cfg = await resolveConfig();
   writeNixConf(workDir, cfg);
@@ -23098,7 +22902,7 @@ function writeNixConf(workDir, cfg) {
   exportVariable("NIX_USER_CONF_FILES", `${confPath}:${existing}`);
 }
 function defaultUserConfFiles() {
-  const home = process.env.XDG_CONFIG_HOME ?? path5.join(os7.homedir(), ".config");
+  const home = process.env.XDG_CONFIG_HOME ?? path5.join(os6.homedir(), ".config");
   const dirs = (process.env.XDG_CONFIG_DIRS ?? "/etc/xdg").split(":");
   return [home, ...dirs].map((d) => path5.join(d, "nix", "nix.conf")).join(":");
 }
@@ -23131,7 +22935,7 @@ function isTrustedUser() {
     return true;
   } catch {
   }
-  const username = os7.userInfo().username;
+  const username = os6.userInfo().username;
   let trusted;
   try {
     const out = (0, import_node_child_process.execFileSync)("nix", ["config", "show"], { encoding: "utf8", timeout: 1e4 });
@@ -23222,9 +23026,9 @@ function listStorePaths() {
   return fs4.readdirSync(dir).filter((n) => !n.startsWith(".") && n.length > 32 && n[32] === "-").map((n) => path5.join(dir, n)).sort();
 }
 function socketPath(workDir) {
-  const limit = (os7.platform() === "darwin" ? 104 : 108) - 1;
+  const limit = (os6.platform() === "darwin" ? 104 : 108) - 1;
   const candidate = path5.join(workDir, "daemon.sock");
-  return candidate.length <= limit ? candidate : path5.join(os7.tmpdir(), "niks3-daemon.sock");
+  return candidate.length <= limit ? candidate : path5.join(os6.tmpdir(), "niks3-daemon.sock");
 }
 async function post() {
   const mode = getState("mode");
@@ -23332,17 +23136,18 @@ async function resolveBinDir() {
     return path5.dirname(override);
   }
   const plat = platformTuple();
-  const cached = find("niks3", "v1.19.0", plat);
-  if (cached) {
-    info(`Found cached niks3 ${"v1.19.0"} (${plat})`);
-    return cached;
-  }
   const url = `https://github.com/Mic92/niks3/releases/download/${"v1.19.0"}/niks3_${plat}.tar.gz`;
   info(`Downloading niks3 ${"v1.19.0"} from ${url}`);
-  const tarball = await downloadTool(url);
+  const staging = fs4.mkdtempSync(path5.join(process.env.RUNNER_TEMP ?? os6.tmpdir(), "niks3-release-"));
+  const tarball = await downloadTool(url, path5.join(staging, "release.tar.gz"));
   verifyAttestation(tarball);
-  const extracted = await extractTar(tarball);
-  return cacheDir(extracted, "niks3", "v1.19.0", plat);
+  const extracted = await extractTar(tarball, path5.join(staging, `niks3-${"v1.19.0"}`));
+  const binDir = (0, import_node_child_process.execFileSync)("nix-store", ["--add", extracted], { encoding: "utf8" }).trim();
+  (0, import_node_child_process.execFileSync)("nix-store", ["--realise", binDir, "--add-root", path5.join(staging, "gc-root")]);
+  fs4.rmSync(tarball);
+  fs4.rmSync(extracted, { recursive: true });
+  info(`Installed niks3 in ${binDir}`);
+  return binDir;
 }
 function verifyAttestation(file) {
   const token = getInput("github-token");
@@ -23375,10 +23180,10 @@ ${r.stderr}`);
 }
 function platformTuple() {
   const sys = { linux: "Linux", darwin: "Darwin" };
-  const arch4 = { x64: "x86_64", arm64: "arm64" };
-  const s = sys[os7.platform()];
-  const a = arch4[os7.arch()];
-  if (!s || !a) throw new Error(`unsupported platform: ${os7.platform()}/${os7.arch()}`);
+  const arch3 = { x64: "x86_64", arm64: "arm64" };
+  const s = sys[os6.platform()];
+  const a = arch3[os6.arch()];
+  if (!s || !a) throw new Error(`unsupported platform: ${os6.platform()}/${os6.arch()}`);
   return `${s}_${a}`;
 }
 function q(s) {

@@ -26,6 +26,9 @@ for server configuration and advanced options.
 
 ## How it works
 
+- After Nix is installed, the action downloads the pinned niks3 release and
+  imports both prebuilt binaries into the Nix store. It keeps them rooted
+  through the post-job step without using the runner tool cache.
 - The action configures a substituter so subsequent steps pull from the
   cache, and registers a `post-build-hook` so each derivation is uploaded
   as soon as it finishes building. **Intermediate derivations are cached
@@ -50,7 +53,7 @@ for server configuration and advanced options.
 | `drain-timeout` | no | seconds to wait for uploads to finish in the post step (default 600) |
 | `max-concurrent-uploads` | no | maximum concurrent NAR uploads (default 30). Lower it if a reverse proxy times out slow uploads |
 | `github-token` | no | token for verifying the niks3 archive's build attestation with `gh` (defaults to the workflow token). The check is skipped without `gh` and on Forgejo |
-| `niks3-bin` | no | path to a niks3 binary, instead of downloading the release |
+| `niks3-bin` | no | path to a niks3 binary with `niks3-hook` beside it; skips the release download and store import |
 | `debug` | no | enable debug logging |
 
 ## Outputs

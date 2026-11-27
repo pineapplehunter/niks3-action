@@ -509,19 +509,22 @@ async function resolveBinDir(): Promise<string> {
   }
 
   const plat = platformTuple()
-  const cached = tc.find('niks3', NIKS3_VERSION, plat)
-  if (cached) {
-    core.info(`Found cached niks3 ${NIKS3_VERSION} (${plat})`)
-    return cached
-  }
-
   const url = `https://github.com/Mic92/niks3/releases/download/${NIKS3_VERSION}/niks3_${plat}.tar.gz`
   core.info(`Downloading niks3 ${NIKS3_VERSION} from ${url}`)
 
-  const tarball = await tc.downloadTool(url)
+  const staging = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), 'niks3-release-'))
+  const tarball = await tc.downloadTool(url, path.join(staging, 'release.tar.gz'))
   verifyAttestation(tarball)
-  const extracted = await tc.extractTar(tarball)
-  return tc.cacheDir(extracted, 'niks3', NIKS3_VERSION, plat)
+  const extracted = await tc.extractTar(tarball, path.join(staging, `niks3-${NIKS3_VERSION}`))
+
+  // Keep both binaries outside the runner tool cache, which disk cleanup may delete.
+  const binDir = execFileSync('nix-store', ['--add', extracted], { encoding: 'utf8' }).trim()
+  // Keep the imported release alive through the action's post step.
+  execFileSync('nix-store', ['--realise', binDir, '--add-root', path.join(staging, 'gc-root')])
+  fs.rmSync(tarball)
+  fs.rmSync(extracted, { recursive: true })
+  core.info(`Installed niks3 in ${binDir}`)
+  return binDir
 }
 
 // verifyAttestation checks that the archive was built by the niks3 release
